@@ -86,9 +86,14 @@ const STEPS=[
  {id:"total",l:"Valor total da hospedagem",t:"money",r:1},
  {id:"sinal",l:"Pagou sinal?",t:"seg",o:YN,r:1},
  {id:"vsinal",l:"Valor do sinal",t:"money",r:1,w:d=>d.sinal==="Sim"},
+ {id:"quempagou",l:"Quem pagou o sinal",t:"text",r:1,w:d=>d.sinal==="Sim"},
  {id:"dsinal",l:"Data do pagamento do sinal",t:"date",r:1,w:d=>d.sinal==="Sim"},
  {id:"dresto",l:"Data prevista para pagamento do restante",t:"date",r:1},
- {id:"vresto",l:"Valor restante a pagar",t:"money",r:1}]},
+ {id:"vresto",l:"Valor restante a pagar",t:"money",r:1},
+ {id:"parcelar",l:"O restante será pago em parcelas?",t:"seg",o:YN,r:1},
+ {t:"parc",r:1,w:d=>d.parcelar==="Sim"},
+ {id:"cad",l:"CAD (número de cadastro do hóspede)",t:"cad",r:1,p:"Ex.: B110"},
+ {id:"via",l:"VIA (origem da venda)",t:"seg",o:["DIR","BOO"],r:1}]},
 {id:"hosp2",nome:"Hóspedes",titulo:"Hóspedes e acompanhantes",campos:[
  {id:"resp",l:"Nome completo do responsável pela reserva",t:"text",r:1},
  {id:"unico",l:"É a única pessoa hospedada?",t:"seg",o:YN,r:1,lock:1},
@@ -123,12 +128,32 @@ const KEY="fichaHospede";
 let D={comp:[""],pais:"Brasil"},step=0,done=false,showErr=false;
 try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s){D=Object.assign(D,s.D||{});step=s.step||0;done=!!s.done}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,step,done}))}catch(e){}};
-const P1=["checkin","checkout","suite","qtd","total","sinal","vsinal","dsinal","dresto","vresto"];
-const enc=()=>{const o={};P1.forEach(k=>o[k]=D[k]||"");return[...new TextEncoder().encode(JSON.stringify(o))].map(b=>b.toString(16).padStart(2,"0")).join("")};
+const P1=["checkin","checkout","suite","qtd","total","sinal","vsinal","dsinal","dresto","vresto","quempagou","parcelar","parcelas","cad","via"];
+const enc=()=>{const o={};P1.forEach(k=>o[k]=D[k]??"");return[...new TextEncoder().encode(JSON.stringify(o))].map(b=>b.toString(16).padStart(2,"0")).join("")};
 function applyCode(h){try{h=h.replace(/[^0-9a-f]/gi,"");const o=JSON.parse(new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))));if(!("checkin" in o))return false;P1.forEach(k=>D[k]=o[k]);D.locked=true;step=0;done=false;return true}catch(e){return false}}
 if(location.hash.length>20&&!D.locked&&applyCode(location.hash.slice(1)))save();
 const msg=t=>{const m=document.getElementById("sendmsg");if(m)m.textContent=t};
-function report(){let t="FICHA DE HÓSPEDE\n";STEPS.forEach(S=>{t+="\n"+S.titulo.toUpperCase()+"\n";S.campos.filter(f=>f.t!=="sec"&&(!f.w||f.w(D))).forEach(f=>{if(f.t==="comp")D.comp.forEach((n,i)=>t+="Acompanhante "+(i+1)+": "+n+"\n");else t+=f.l+": "+(f.t==="date"?fmtDate(D[f.id]):D[f.id]||"-")+"\n"})});return t}
+function report(){
+ const R=v=>String(v||"-").replace("R$ ","R$"),dt=fmtDate,L=[];
+ const add=(k,v)=>L.push(k+": "+(v||"-"));
+ L.push("FICHA DE HÓSPEDE","POUSADA: CASA D’AURORA","","HÓSPEDES E ACOMPANHANTES");
+ add("Responsável pela reserva",D.resp);add("Nº de hóspedes",String(+D.qtd||1).padStart(2,"0"));
+ if(+D.qtd>1)D.comp.forEach((n,i)=>add("Acompanhante "+(i+1),n));
+ L.push("","HOSPEDAGEM E PAGAMENTO");
+ add("Check-in",dt(D.checkin));add("Check-out",dt(D.checkout));add("Suíte",D.suite);add("Valor total",R(D.total));
+ if(D.sinal==="Sim"){add("Sinal de",R(D.vsinal));add("Quem pagou",D.quempagou);add("Data do sinal",dt(D.dsinal))}
+ add("Restante a pagar",R(D.vresto));add("A pagar em",dt(D.dresto));
+ if(D.parcelar==="Sim")(D.parcelas||[]).forEach((p,i)=>add("Parcela "+(i+1),R(p.v)+" em "+dt(p.d)));
+ L.push("","IDENTIFICAÇÃO DO RESPONSÁVEL");
+ if(D.tipo==="Pessoa Jurídica"){add("Razão social",D.razao);add("Nome fantasia",D.fantasia);add("CNPJ",D.cnpj)}else{add("Nome completo",D.nomepf);add("CPF",D.cpf)}
+ add("Rua ou avenida",D.rua);add("Número",D.num);add("Complemento ou apartamento",D.compl);add("Bairro",D.bairro);add("Cidade",D.cidade);add("CEP",D.cep);add("Estado",D.uf);add("País",D.pais);
+ L.push("","MEIO DE TRANSPORTE");
+ add("Como você chegou?",D.transp);
+ if(D.transp==="Automóvel"||D.transp==="Motocicleta"){add("Tipo de veículo",D.vtipo);add("Marca",D.marca);add("Modelo",D.modelo);add("Cor",D.cor);add("Placa",D.placa)}
+ if(D.transp==="Ônibus")add("Empresa ou linha do ônibus",D.empresa);
+ if(D.transp==="Outro")add("Qual meio de transporte?",D.outro);
+ L.push("","CAD: "+(D.cad||"-")+" VIA: "+(D.via||"-"));
+ return L.join("\n")}
 function pdf(){const J=window.jspdf&&window.jspdf.jsPDF;if(!J)return null;const d=new J({unit:"mm",format:"a4"});let y=18;report().split("\n").forEach((l,i)=>{if(y>280){d.addPage();y=18}if(i===0){d.setFontSize(16);d.setFont("helvetica","bold");d.text(l,15,y);y+=10;d.setFontSize(10);d.setFont("helvetica","normal");return}if(!l){y+=3;return}if(l===l.toUpperCase()&&!l.includes(":")){d.setFont("helvetica","bold");d.text(l,15,y);d.setFont("helvetica","normal");y+=6;return}d.splitTextToSize(l,180).forEach(s=>{d.text(s,15,y);y+=5.5})});return d}
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dig=v=>String(v||"").replace(/\D/g,"");
@@ -139,10 +164,12 @@ function mask(t,v){const d=dig(v);
  if(t==="cep")return d.slice(0,8).replace(/^(\d{5})(\d)/,"$1-$2");
  if(t==="money")return d?"R$ "+(+d/100).toLocaleString("pt-BR",{minimumFractionDigits:2}):"";
  if(t==="placa")return v.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,7);
+ if(t==="cad")return v.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12);
  return v}
 const fmtDate=v=>v?v.split("-").reverse().join("/"):"";
 function errOf(f){
  if(f.w&&!f.w(D))return"";
+ if(f.t==="parc"){if(!D.parcelas.length)return"Adicione ao menos uma parcela.";if(D.parcelas.some(p=>!p.v||!p.d))return"Preencha valor e data de todas as parcelas.";const sm=D.parcelas.reduce((a,p)=>a+money(p.v),0);if(Math.abs(sm-money(D.vresto))>.005)return"A soma das parcelas precisa ser igual ao valor restante a pagar.";return""}
  if(f.t==="comp"){if(D.comp.length!==(+D.qtd||1)-1)return"Informe "+((+D.qtd||1)-1)+" acompanhante(s), conforme a quantidade de hóspedes da reserva.";return D.comp.some(n=>!n.trim())?"Preencha o nome de todos os acompanhantes.":""}
  if(f.t==="sec")return"";
  const v=D[f.id];
@@ -160,6 +187,7 @@ function field(f){
  const dis=(D.locked&&step===0&&!done)||f.lock?" disabled":"";
  const e=showErr?errOf(f):"";
  const rq=f.r?'<span class="rq">obrigatório</span>':'<span class="op">opcional</span>';
+ if(f.t==="parc"){return`<div class="f ${e?"er":""}" data-f="parc"><span class="lb">Parcelas do restante${rq}</span>`+D.parcelas.map((p,i)=>`<div class="row"><input data-pv="${i}" inputmode="numeric" value="${esc(p.v)}" placeholder="Valor"${dis}><input data-pd="${i}" type="date" value="${esc(p.d)}"${dis}>${D.locked?"":`<button class="rm" data-prm="${i}" aria-label="Remover parcela ${i+1}">×</button>`}</div>`).join("")+(D.locked?"":`<button class="add" data-padd>+ Adicionar parcela</button>`)+`<div class="em">${e}</div></div>`}
  if(f.t==="comp"){
   return`<div class="f ${e?"er":""}" data-f="comp"><span class="lb">Nome completo de cada acompanhante${rq}</span>`+
   D.comp.map((n,i)=>`<div class="row"><input data-ci="${i}" value="${esc(n)}" placeholder="Acompanhante ${i+1}" autocomplete="off"><button class="rm" data-rm="${i}" aria-label="Remover acompanhante ${i+1}">×</button></div>`).join("")+
@@ -173,6 +201,7 @@ function field(f){
  return`<div class="f ${e?"er":""}" data-f="${f.id}"><label>${f.l}${rq}</label>${c}<div class="em">${e}</div></div>`}
 function render(){
  const app=document.getElementById("app");
+ D.parcelas=Array.isArray(D.parcelas)?D.parcelas:[];
  const n=+D.qtd||0;if(n){D.unico=n<=1?"Sim":"Não";if(n>1)while(D.comp.length<n-1)D.comp.push("")}
  if(done){app.innerHTML=summary();window.scrollTo(0,0);return}
  const S=STEPS[step],last=step===STEPS.length-1;
@@ -194,6 +223,8 @@ const app=document.getElementById("app");
 app.addEventListener("input",e=>{
  const el=e.target;
  if(el.dataset.ci!==undefined){D.comp[+el.dataset.ci]=el.value;save();return}
+ if(el.dataset.pv!==undefined){const m=mask("money",el.value);el.value=m;D.parcelas[+el.dataset.pv].v=m;save();return}
+ if(el.dataset.pd!==undefined){D.parcelas[+el.dataset.pd].d=el.value;save();return}
  const id=el.dataset.id;if(!id)return;
  const t=el.dataset.t;
  if(t==="select"){D[id]=el.value;save();return}
@@ -219,10 +250,12 @@ app.addEventListener("click",async e=>{
   if(d.send==="share"){try{const f=new File([buf],name,{type:"application/pdf"});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:"Ficha de hóspede"});return}}catch(x){if(x.name==="AbortError")return}}
   try{const u=URL.createObjectURL(new Blob([buf],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg("PDF gerado.")}catch(x){msg("Não foi possível baixar o PDF.")}
   return}
- if(d.id){D[d.id]=d.v;
+ if(d.id){D[d.id]=d.v;if(d.id==="parcelar"&&d.v==="Sim"&&!D.parcelas.length)D.parcelas.push({v:"",d:""});
     if(d.id==="sinal"||d.id==="tipo"||d.id==="transp"||d.id==="unico"){
    if(d.id==="sinal"){const r=Math.max(0,money(D.total)-(d.v==="Sim"?money(D.vsinal):0));D.vresto=mask("money",String(Math.round(r*100)))}
    save();render()}else{save();render()}return}
+ if(d.padd!==undefined){D.parcelas.push({v:"",d:""});save();render();return}
+ if(d.prm!==undefined){D.parcelas.splice(+d.prm,1);save();render();return}
  if(d.add!==undefined){D.comp.push("");save();render();const i=app.querySelectorAll("[data-ci]");i[i.length-1].focus();return}
  if(d.rm!==undefined){if(D.comp.length>1)D.comp.splice(+d.rm,1);else D.comp=[""];save();render();return}
  if(d.back!==undefined){step=Math.max(0,step-1);showErr=false;save();render();window.scrollTo(0,0);return}
