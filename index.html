@@ -70,7 +70,7 @@ details .row{margin-top:8px}details button{font:inherit;font-weight:600;backgrou
 <body>
 <div class="wrap">
   <h1>Ficha de Hóspede</h1>
-  <p class="sub">Preencha em poucos minutos. Seus dados são salvos automaticamente neste aparelho.</p>
+  <p class="sub">Preencha em poucos minutos. Seus dados ficam guardados enquanto você preenche.</p>
   <div id="app"></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -83,7 +83,7 @@ const veic=d=>d.transp==="Automóvel"||d.transp==="Motocicleta";
 const STEPS=[
 {id:"hosp",nome:"Hospedagem",titulo:"Hospedagem e pagamento",campos:[
  {id:"pnome",l:"Nome da pousada",t:"text",r:1},
- {id:"pend",l:"Endereço completo da pousada",t:"area",r:1,p:"Rua, número – bairro (Enter para nova linha)"},
+ {id:"pend",l:"Endereço completo da pousada",t:"area",r:1,p:"Endereço completo (Enter para nova linha)"},
  {id:"checkin",l:"Data de check-in",t:"date",r:1},
  {id:"checkout",l:"Data de check-out",t:"date",r:1},
  {id:"suite",l:"Suíte reservada",t:"text",r:1},
@@ -97,7 +97,7 @@ const STEPS=[
  {id:"vresto",l:"Valor restante a pagar",t:"money",r:1},
  {id:"parcelar",l:"O restante será pago em parcelas?",t:"seg",o:YN,r:1},
  {t:"parc",r:1,w:d=>d.parcelar==="Sim"},
- {id:"cad",l:"CAD (número de cadastro do hóspede)",t:"cad",r:1,p:"Ex.: B110"},
+ {id:"cad",l:"CAD (número de cadastro do hóspede)",t:"cad",r:1,p:"Letras e números"},
  {id:"via",l:"VIA (origem da venda)",t:"seg",o:["DIR","BOO"],r:1}]},
 {id:"hosp2",nome:"Hóspedes",titulo:"Hóspedes e acompanhantes",campos:[
  {id:"resp",l:"Nome completo do responsável pela reserva",t:"text",r:1},
@@ -111,7 +111,7 @@ const STEPS=[
  {id:"fantasia",l:"Nome fantasia",t:"text",r:1,w:isPJ},
  {id:"cnpj",l:"CNPJ",t:"cnpj",r:1,w:isPJ,p:"00.000.000/0000-00"},
  {t:"sec",l:"Endereço"},
- {id:"rua",l:"Rua ou avenida",t:"text",r:1},
+ {id:"rua",l:"Endereço",t:"text",r:1},
  {id:"num",l:"Número",t:"text",r:1},
  {id:"compl",l:"Complemento ou apartamento",t:"text"},
  {id:"bairro",l:"Bairro",t:"text",r:1},
@@ -125,17 +125,17 @@ const STEPS=[
  {id:"marca",l:"Marca",t:"text",r:1,w:veic},
  {id:"modelo",l:"Modelo",t:"text",r:1,w:veic},
  {id:"cor",l:"Cor",t:"text",r:1,w:veic},
- {id:"placa",l:"Placa",t:"placa",r:1,w:veic,p:"ABC1D23"},
+ {id:"placa",l:"Placa",t:"placa",r:1,w:veic,p:"Letras e números"},
  {id:"empresa",l:"Empresa ou linha do ônibus",t:"text",r:1,w:d=>d.transp==="Ônibus"},
  {id:"outro",l:"Qual meio de transporte?",t:"text",r:1,w:d=>d.transp==="Outro"}]}
 ];
 const KEY="fichaHospede";
-let D={comp:[""],pais:"Brasil"},step=0,done=false,showErr=false;
-try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s){D=Object.assign(D,s.D||{});step=s.step||0;done=!!s.done}}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,step,done}))}catch(e){}};
+let D={comp:[""]},step=0,done=false,showErr=false;
+try{const hh=location.hash.slice(1).replace(/[^0-9a-f]/gi,""),g=hh.length>20,s=JSON.parse((g?localStorage:sessionStorage).getItem(KEY)||"null");if(s&&s.D&&(g?s.D.code===hh:!s.D.locked)){D=Object.assign(D,s.D);step=s.step||0;done=!!s.done}}catch(e){}
+const save=()=>{try{(D.locked?localStorage:sessionStorage).setItem(KEY,JSON.stringify({D,step,done}))}catch(e){}};
 const P1=["checkin","checkout","suite","qtd","total","sinal","vsinal","dsinal","dresto","vresto","quempagou","parcelar","parcelas","cad","via","pnome","pend"];
 const enc=()=>{const o={};P1.forEach(k=>o[k]=D[k]??"");return[...new TextEncoder().encode(JSON.stringify(o))].map(b=>b.toString(16).padStart(2,"0")).join("")};
-function applyCode(h){try{h=h.replace(/[^0-9a-f]/gi,"");const o=JSON.parse(new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))));if(!o.checkin||!o.pnome||!o.pend||!o.quempagou||!o.cad||!o.via)return false;P1.forEach(k=>D[k]=o[k]);D.locked=true;step=0;done=false;return true}catch(e){return false}}
+function applyCode(h){try{h=h.replace(/[^0-9a-f]/gi,"");const o=JSON.parse(new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))));if(!o.checkin||!o.pnome||!o.pend||!o.quempagou||!o.cad||!o.via)return false;P1.forEach(k=>D[k]=o[k]);D.locked=true;D.code=h;step=0;done=false;return true}catch(e){return false}}
 let badLink=false;if(location.hash.length>20&&!D.locked){if(applyCode(location.hash.slice(1)))save();else badLink=true}
 const msg=t=>{const m=document.getElementById("sendmsg");if(m)m.textContent=t};
 function report(wa){
@@ -155,7 +155,7 @@ function report(wa){
  if(D.parcelar==="Sim")(D.parcelas||[]).forEach((p,i)=>L.push("Parcela "+pad(i+1)+": "+B(R(p.v))+" em "+B(dt(p.d))));
  L.push("","IDENTIFICAÇÃO DO RESPONSÁVEL");
  if(D.tipo==="Pessoa Jurídica"){add("Razão social",D.razao,1);add("Nome fantasia",D.fantasia);add("CNPJ",D.cnpj,1)}else{add("Nome completo",D.nomepf,1);add("CPF",D.cpf,1)}
- add("Rua ou avenida",D.rua);add("Número",D.num);add("Complemento ou apartamento",D.compl);add("Bairro",D.bairro);add("Cidade",D.cidade);add("CEP",D.cep);add("Estado",D.uf);add("País",D.pais);
+ add("Endereço",D.rua);add("Número",D.num);add("Complemento ou apartamento",D.compl);add("Bairro",D.bairro);add("Cidade",D.cidade);add("CEP",D.cep);add("Estado",D.uf);add("País",D.pais);
  L.push("","MEIO DE TRANSPORTE");
  if(D.transp==="Automóvel"||D.transp==="Motocicleta"){add("Tipo de veículo",D.vtipo);add("Marca",D.marca);add("Modelo",D.modelo);add("Cor",D.cor);add("Placa",D.placa,1)}
  if(D.transp==="Ônibus")add("Empresa ou linha do ônibus",D.empresa);
@@ -276,7 +276,7 @@ app.addEventListener("click",async e=>{
   if(step<STEPS.length-1){step++}else{done=true}
   save();render();window.scrollTo(0,0);return}
  if(d.edit!==undefined){step=+d.edit;done=false;showErr=false;save();render();return}
- if(d.new!==undefined){D={comp:[""],pais:"Brasil"};step=0;done=false;showErr=false;save();render()}
+ if(d.new!==undefined){D={comp:[""]};step=0;done=false;showErr=false;try{localStorage.removeItem(KEY);sessionStorage.removeItem(KEY);history.replaceState(null,"",location.pathname+location.search)}catch(e){}save();render()}
 });
 render();
 </script>
