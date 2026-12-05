@@ -34,7 +34,10 @@ input:focus,select:focus,button:focus-visible{border-color:var(--g2);box-shadow:
 .seg button{flex:1;min-width:calc(50% - 4px);font:inherit;color:var(--mut);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 8px;min-height:46px;cursor:pointer}
 .seg.two button{min-width:0}
 .seg button.on{background:var(--g);border-color:var(--g2);color:var(--gt);font-weight:600}
-.er input,.er select,.er .seg button{border-color:var(--err)}
+textarea{width:100%;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;outline:0;resize:vertical}
+textarea:focus{border-color:var(--g2);box-shadow:0 0 0 3px color-mix(in srgb,var(--g) 45%,transparent)}
+textarea:disabled{background:transparent;opacity:1;-webkit-text-fill-color:var(--fg);border-style:dashed}
+.er textarea,.er input,.er select,.er .seg button{border-color:var(--err)}
 .em{display:none;color:var(--err);font-size:13px;margin-top:5px}
 .er .em{display:block}
 .row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
@@ -53,7 +56,7 @@ input:focus,select:focus,button:focus-visible{border-color:var(--g2);box-shadow:
 .sm dl{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .sm dl div{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
 .sm dl div:last-child{border:0}
-.sm dt{color:var(--mut)}.sm dd{margin:0;text-align:right;word-break:break-word}
+.sm dt{color:var(--mut)}.sm dd{white-space:pre-line;margin:0;text-align:right;word-break:break-word}
 .ok{display:inline-flex;align-items:center;gap:8px;background:var(--g);color:var(--gt);border-radius:20px;padding:6px 14px;font-weight:600;font-size:14px;margin-bottom:16px}
 input:disabled,select:disabled{background:transparent;color:var(--fg);opacity:1;-webkit-text-fill-color:var(--fg);border-style:dashed}
 .seg button:disabled{cursor:default}.seg button:disabled:not(.on){opacity:.5}
@@ -79,6 +82,8 @@ const veic=d=>d.transp==="Automóvel"||d.transp==="Motocicleta";
 /* Para incluir novas etapas no futuro, basta adicionar um objeto neste array. */
 const STEPS=[
 {id:"hosp",nome:"Hospedagem",titulo:"Hospedagem e pagamento",campos:[
+ {id:"pnome",l:"Nome da pousada",t:"text",r:1},
+ {id:"pend",l:"Endereço completo da pousada",t:"area",r:1,p:"Rua, número – bairro (Enter para nova linha)"},
  {id:"checkin",l:"Data de check-in",t:"date",r:1},
  {id:"checkout",l:"Data de check-out",t:"date",r:1},
  {id:"suite",l:"Suíte reservada",t:"text",r:1},
@@ -86,7 +91,7 @@ const STEPS=[
  {id:"total",l:"Valor total da hospedagem",t:"money",r:1},
  {id:"sinal",l:"Pagou sinal?",t:"seg",o:YN,r:1},
  {id:"vsinal",l:"Valor do sinal",t:"money",r:1,w:d=>d.sinal==="Sim"},
- {id:"quempagou",l:"Quem pagou o sinal",t:"text",r:1,w:d=>d.sinal==="Sim"},
+ {id:"quempagou",l:"Quem pagou (pessoa ou empresa)",t:"text",r:1},
  {id:"dsinal",l:"Data do pagamento do sinal",t:"date",r:1,w:d=>d.sinal==="Sim"},
  {id:"dresto",l:"Data prevista para pagamento do restante",t:"date",r:1},
  {id:"vresto",l:"Valor restante a pagar",t:"money",r:1},
@@ -128,31 +133,34 @@ const KEY="fichaHospede";
 let D={comp:[""],pais:"Brasil"},step=0,done=false,showErr=false;
 try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s){D=Object.assign(D,s.D||{});step=s.step||0;done=!!s.done}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({D,step,done}))}catch(e){}};
-const P1=["checkin","checkout","suite","qtd","total","sinal","vsinal","dsinal","dresto","vresto","quempagou","parcelar","parcelas","cad","via"];
+const P1=["checkin","checkout","suite","qtd","total","sinal","vsinal","dsinal","dresto","vresto","quempagou","parcelar","parcelas","cad","via","pnome","pend"];
 const enc=()=>{const o={};P1.forEach(k=>o[k]=D[k]??"");return[...new TextEncoder().encode(JSON.stringify(o))].map(b=>b.toString(16).padStart(2,"0")).join("")};
-function applyCode(h){try{h=h.replace(/[^0-9a-f]/gi,"");const o=JSON.parse(new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))));if(!("checkin" in o))return false;P1.forEach(k=>D[k]=o[k]);D.locked=true;step=0;done=false;return true}catch(e){return false}}
-if(location.hash.length>20&&!D.locked&&applyCode(location.hash.slice(1)))save();
+function applyCode(h){try{h=h.replace(/[^0-9a-f]/gi,"");const o=JSON.parse(new TextDecoder().decode(new Uint8Array(h.match(/../g).map(x=>parseInt(x,16)))));if(!o.checkin||!o.pnome||!o.pend||!o.quempagou||!o.cad||!o.via)return false;P1.forEach(k=>D[k]=o[k]);D.locked=true;step=0;done=false;return true}catch(e){return false}}
+let badLink=false;if(location.hash.length>20&&!D.locked){if(applyCode(location.hash.slice(1)))save();else badLink=true}
 const msg=t=>{const m=document.getElementById("sendmsg");if(m)m.textContent=t};
-function report(){
- const R=v=>String(v||"-").replace("R$ ","R$"),dt=fmtDate,L=[];
- const add=(k,v)=>L.push(k+": "+(v||"-"));
- L.push("FICHA DE HÓSPEDE","POUSADA: CASA D’AURORA","","HÓSPEDES E ACOMPANHANTES");
- add("Responsável pela reserva",D.resp);add("Nº de hóspedes",String(+D.qtd||1).padStart(2,"0"));
- if(+D.qtd>1)D.comp.forEach((n,i)=>add("Acompanhante "+(i+1),n));
- L.push("","HOSPEDAGEM E PAGAMENTO");
- add("Check-in",dt(D.checkin));add("Check-out",dt(D.checkout));add("Suíte",D.suite);add("Valor total",R(D.total));
- if(D.sinal==="Sim"){add("Sinal de",R(D.vsinal));add("Quem pagou",D.quempagou);add("Data do sinal",dt(D.dsinal))}
- add("Restante a pagar",R(D.vresto));add("A pagar em",dt(D.dresto));
- if(D.parcelar==="Sim")(D.parcelas||[]).forEach((p,i)=>add("Parcela "+(i+1),R(p.v)+" em "+dt(p.d)));
+function report(wa){
+ const B=x=>wa?"*"+x+"*":x,R=v=>String(v||"-").replace("R$ ","R$"),dt=fmtDate,L=[],pad=n=>String(n).padStart(2,"0");
+ const add=(k,v,b)=>L.push(k+": "+(b?B(v||"-"):(v||"-")));
+ L.push(B("VOUCHER DA SUA RESERVA"),"POUSADA: "+(D.pnome||"-"));
+ String(D.pend||"").split("\n").map(x=>x.trim()).filter(Boolean).forEach(x=>L.push(x));
+ L.push("",B("HÓSPEDES E ACOMPANHANTES"));
+ add("Responsável pela reserva",D.resp);add("Nº de hóspedes",pad(+D.qtd||1));
+ if(+D.qtd>1)D.comp.forEach((n,i)=>add("Acompanhante "+pad(i+1),n));
+ L.push("",B("HOSPEDAGEM E PAGAMENTO"));
+ add("Check-in",dt(D.checkin));add("Check-out",dt(D.checkout));add("Suíte",D.suite,1);add("Valor total",R(D.total),1);
+ if(D.sinal==="Sim")add("Sinal de",R(D.vsinal),1);
+ add("Quem pagou",D.quempagou);
+ if(D.sinal==="Sim"){L.push("");add("Data do sinal",dt(D.dsinal),1)}
+ add("Restante a pagar",R(D.vresto),1);add("A pagar em",dt(D.dresto),1);
+ if(D.parcelar==="Sim")(D.parcelas||[]).forEach((p,i)=>L.push("Parcela "+pad(i+1)+": "+B(R(p.v))+" em "+B(dt(p.d))));
  L.push("","IDENTIFICAÇÃO DO RESPONSÁVEL");
- if(D.tipo==="Pessoa Jurídica"){add("Razão social",D.razao);add("Nome fantasia",D.fantasia);add("CNPJ",D.cnpj)}else{add("Nome completo",D.nomepf);add("CPF",D.cpf)}
+ if(D.tipo==="Pessoa Jurídica"){add("Razão social",D.razao,1);add("Nome fantasia",D.fantasia);add("CNPJ",D.cnpj,1)}else{add("Nome completo",D.nomepf,1);add("CPF",D.cpf,1)}
  add("Rua ou avenida",D.rua);add("Número",D.num);add("Complemento ou apartamento",D.compl);add("Bairro",D.bairro);add("Cidade",D.cidade);add("CEP",D.cep);add("Estado",D.uf);add("País",D.pais);
  L.push("","MEIO DE TRANSPORTE");
- add("Como você chegou?",D.transp);
- if(D.transp==="Automóvel"||D.transp==="Motocicleta"){add("Tipo de veículo",D.vtipo);add("Marca",D.marca);add("Modelo",D.modelo);add("Cor",D.cor);add("Placa",D.placa)}
+ if(D.transp==="Automóvel"||D.transp==="Motocicleta"){add("Tipo de veículo",D.vtipo);add("Marca",D.marca);add("Modelo",D.modelo);add("Cor",D.cor);add("Placa",D.placa,1)}
  if(D.transp==="Ônibus")add("Empresa ou linha do ônibus",D.empresa);
  if(D.transp==="Outro")add("Qual meio de transporte?",D.outro);
- L.push("","CAD: "+(D.cad||"-")+" VIA: "+(D.via||"-"));
+ L.push("","CAD: "+B(D.cad||"-")+" VIA: "+B(D.via||"-"));
  return L.join("\n")}
 function pdf(){const J=window.jspdf&&window.jspdf.jsPDF;if(!J)return null;const d=new J({unit:"mm",format:"a4"});let y=18;report().split("\n").forEach((l,i)=>{if(y>280){d.addPage();y=18}if(i===0){d.setFontSize(16);d.setFont("helvetica","bold");d.text(l,15,y);y+=10;d.setFontSize(10);d.setFont("helvetica","normal");return}if(!l){y+=3;return}if(l===l.toUpperCase()&&!l.includes(":")){d.setFont("helvetica","bold");d.text(l,15,y);d.setFont("helvetica","normal");y+=6;return}d.splitTextToSize(l,180).forEach(s=>{d.text(s,15,y);y+=5.5})});return d}
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -178,6 +186,7 @@ function errOf(f){
  if(f.t==="cnpj"&&v&&dig(v).length!==14)return"CNPJ deve ter 14 dígitos.";
  if(f.t==="cep"&&v&&dig(v).length!==8)return"CEP deve ter 8 dígitos.";
  if(f.id==="checkout"&&v&&D.checkin&&v<D.checkin)return"O check-out deve ser depois do check-in.";
+ if(f.id==="quempagou"&&String(v||"").replace(/[-\s]/g,"")==="")return"Informe quem pagou (pessoa ou empresa).";
  if(f.id==="qtd"&&v&&+v<1)return"Informe no mínimo 1 hóspede.";
  return""}
 const stepErrors=s=>STEPS[s].campos.filter(f=>errOf(f));
@@ -195,6 +204,7 @@ function field(f){
  let c="";const v=D[f.id]??"";
  if(f.t==="seg")c=`<div class="seg ${f.o.length===2?"two":""}">`+f.o.map(o=>`<button type="button" data-id="${f.id}" data-v="${o}" class="${v===o?"on":""}"${dis}>${o}</button>`).join("")+"</div>";
  else if(f.t==="select")c=`<select data-id="${f.id}" data-t="select"${dis}><option value="">Selecione</option>${f.o.map(o=>`<option ${v===o?"selected":""}>${o}</option>`).join("")}</select>`;
+ else if(f.t==="area")c=`<textarea id="i-${f.id}" data-id="${f.id}" data-t="area" rows="2" placeholder="${f.p||""}"${dis}>${esc(v)}</textarea>`;
  else{const it=f.t==="date"?"date":f.t==="number"?"number":"text";
   const im=["cpf","cnpj","cep","money"].includes(f.t)?"numeric":"text";
   c=`<input id="i-${f.id}" data-id="${f.id}" data-t="${f.t}" type="${it}" inputmode="${f.t==="number"?"numeric":im}" ${f.t==="number"?'min="1"':""} value="${esc(v)}" placeholder="${f.p||""}" autocomplete="off"${dis}>`}
@@ -207,7 +217,7 @@ function render(){
  const S=STEPS[step],last=step===STEPS.length-1;
  app.innerHTML=`<div class="steps">${STEPS.map((s,i)=>`<i class="${i<=step?"on":""}"></i>`).join("")}</div>
  <div class="stl"><span>Etapa <b>${step+1}</b> de ${STEPS.length}</span><span>${S.nome}</span></div>
- ${!D.locked&&step===0?'<details><summary>Sou hóspede e recebi um link ou código da pousada</summary><div class="row"><input id="code" placeholder="Cole o link ou código"><button data-code>Abrir</button></div></details>':""}<div class="card"><h2>${S.titulo}</h2>${D.locked&&step===0?'<p class="lk">🔒 Dados preenchidos pela pousada. Confira e siga para as próximas etapas.</p>':""}${S.campos.map(field).join("")}
+ ${badLink&&!D.locked?'<p class="lk">⚠️ Este link está desatualizado ou incompleto. Peça à pousada que gere um novo link.</p>':""}${!D.locked&&step===0?'<details><summary>Sou hóspede e recebi um link ou código da pousada</summary><div class="row"><input id="code" placeholder="Cole o link ou código"><button data-code>Abrir</button></div></details>':""}<div class="card"><h2>${S.titulo}</h2>${D.locked&&step===0?'<p class="lk">🔒 Dados preenchidos pela pousada. Confira e siga para as próximas etapas.</p>':""}${S.campos.map(field).join("")}
  <div class="nav"><button class="btn" data-back ${step===0?"disabled":""}>Voltar</button><button class="btn p" data-next>${last?"Salvar ficha":"Avançar"}</button></div>${step===0&&!D.locked?'<button class="btn" style="width:100%;margin-top:10px" data-gen>Gerar link para o hóspede</button><div id="gen"></div>':""}</div>
  <p class="note">Campos marcados como obrigatório precisam ser preenchidos para avançar.</p>`}
 function summary(){
@@ -242,7 +252,7 @@ app.addEventListener("click",async e=>{
  if(d.copy){try{await navigator.clipboard.writeText(d.copy);b.textContent="Copiado ✓"}catch(x){const i=document.getElementById("gl");if(i)i.select();b.textContent="Selecione e copie"}return}
  if(d.wa){window.open("https://wa.me/?text="+encodeURIComponent("Olá! Preencha sua ficha de hóspede neste link: "+d.wa),"_blank");return}
  if(d.code!==undefined){const i=document.getElementById("code"),c=i.value.trim().split("#").pop();if(applyCode(c)){save();render()}else{i.value="";i.placeholder="Código inválido"}return}
- if(d.send){const t=report();
+ if(d.send){const t=report(d.send==="wa");
   if(d.send==="wa"){window.open("https://wa.me/5512997504252?text="+encodeURIComponent(t),"_blank");return}
   if(d.send==="mail"){window.open("mailto:casadaurora2017@gmail.com?subject="+encodeURIComponent("Ficha de hóspede - "+(D.resp||""))+"&body="+encodeURIComponent(t),"_blank");return}
   const p=pdf();if(!p){msg("Não foi possível gerar o PDF agora. Verifique a conexão e tente de novo.");return}
